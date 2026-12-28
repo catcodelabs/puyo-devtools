@@ -11,9 +11,9 @@ const DEFAULT_REMOTE: &str = "https://voxy.lancat.de/puyo-repo";
 #[derive(Parser)]
 #[command(name = "pdt", about = "Developer CLI for <pkg>.oyup repositories")]
 struct Cli {
-    /// Path to local repo/slot directory
+    /// Path to local manifest/slot directory
     #[arg(long, default_value = ".")]
-    repo: PathBuf,
+    path: PathBuf,
 
     /// Remote base URL (where pkgindex.txt and the PHP endpoint live)
     #[arg(long, default_value = DEFAULT_REMOTE)]
@@ -181,20 +181,20 @@ fn sha256_hex(s: &str) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-fn find_oyup_file(repo: &Path, pkg: &str) -> Result<PathBuf> {
+fn find_oyup_file(base_dir: &Path, pkg: &str) -> Result<PathBuf> {
     let candidates = [
-        repo.join(format!("{pkg}.oyup")),
-        repo.join("oyup").join(format!("{pkg}.oyup")),
+        base_dir.join(format!("{pkg}.oyup")),
+        base_dir.join("oyup").join(format!("{pkg}.oyup")),
     ];
     candidates
         .into_iter()
         .find(|p| p.exists())
-        .with_context(|| format!("no {pkg}.oyup found under {}", repo.display()))
+        .with_context(|| format!("no {pkg}.oyup found under {}", base_dir.display()))
 }
 
-fn discover_oyup_files(repo: &Path) -> Result<Vec<PathBuf>> {
+fn discover_oyup_files(base_dir: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
-    for dir in [repo.to_path_buf(), repo.join("oyup")] {
+    for dir in [base_dir.to_path_buf(), base_dir.join("oyup")] {
         if !dir.exists() {
             continue;
         }
@@ -258,8 +258,8 @@ fn lint_file(path: &Path, strict: bool) -> Result<String> {
     Ok(content)
 }
 
-fn cmd_new(repo: &Path, pkg: &str, source_repo: Option<String>) -> Result<()> {
-    let target = repo.join(format!("{pkg}.oyup"));
+fn cmd_new(base_dir: &Path, pkg: &str, source_repo: Option<String>) -> Result<()> {
+    let target = base_dir.join(format!("{pkg}.oyup"));
     if target.exists() {
         bail!("{} already exists", target.display());
     }
@@ -311,7 +311,7 @@ fn api_url(remote: &str) -> String {
 }
 
 fn cmd_push(
-    repo: &Path,
+    base_dir: &Path,
     remote: &str,
     targets: &[String],
     pushed_repo: &str,
@@ -333,7 +333,7 @@ fn cmd_push(
                 content: None,
             });
         } else {
-            let path = find_oyup_file(repo, t)?;
+            let path = find_oyup_file(base_dir, t)?;
             let content = lint_file(&path, false)?;
             let digest = sha256_hex(&content);
             items.push(PushItem {
@@ -439,27 +439,27 @@ fn main() -> Result<()> {
         Commands::Login { user, token } => save_auth(&AuthConfig { user, token })?,
         Commands::Lint { pkg, strict } => match pkg {
             Some(name) => {
-                let p = find_oyup_file(&cli.repo, &name)?;
+                let p = find_oyup_file(&cli.path, &name)?;
                 lint_file(&p, strict)?;
             }
             None => {
-                let files = discover_oyup_files(&cli.repo)?;
+                let files = discover_oyup_files(&cli.path)?;
                 if files.is_empty() {
-                    bail!("no .oyup files found under {}", cli.repo.display());
+                    bail!("no .oyup files found under {}", cli.path.display());
                 }
                 for f in files {
                     lint_file(&f, strict)?;
                 }
             }
         },
-        Commands::New { pkg, source_repo } => cmd_new(&cli.repo, &pkg, source_repo)?,
+        Commands::New { pkg, source_repo } => cmd_new(&cli.path, &pkg, source_repo)?,
         Commands::Exists { pkg } => cmd_exists(&cli.remote, &pkg)?,
         Commands::Push {
             targets,
             pushed_repo,
             force_warn,
             dry_run,
-        } => cmd_push(&cli.repo, &cli.remote, &targets, &pushed_repo, force_warn, dry_run)?,
+        } => cmd_push(&cli.path, &cli.remote, &targets, &pushed_repo, force_warn, dry_run)?,
         Commands::Promote {
             user,
             pushed_repo,

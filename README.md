@@ -1,31 +1,36 @@
 # puyo-devtools
 
-`puyo-devtools` (`pdt`) provides the authoring and repository workflow for `.oyup` package manifests used by `puyo`, mirroring the `xbps-src` and `void-packages` ergonomics in Rust. Rather than hand-editing remote indexes or letting local templates drift from parser expectations, `pdt` validates `[oyup]`, `[source]`, and optional `[manifest]` sections against `OyupManifest` / `PuyoManifest` rules before any network or Git operation occurs.
+`puyo-devtools` (`pdt`) is the CLI toolchain for authoring, validating, staging, and promoting `.oyup` manifests used by `puyo`. It checks `[oyup]`, `[source]`, and optional `[manifest]` sections locally before sending batches to the remote `api.php` endpoint.
 
 ### Scope and Capabilities
 
-* **Manifest scaffolding & validation:** Generates `<pkg>.oyup` files and checks filename/metadata alignment, `manifest_mode` invariants (`fallback`, `override`, `repo_only`), and backend overrides (`makepkg`, `xbps`, `apt`, plus legacy aliases) with optional `--strict` checks.
-
-
-* **Repository synchronization:** Pulls individual `<pkg>.oyup` manifests or `index.txt` batches from a remote repository (defaulting to `https://voxy.lancat.de/puyo-repo`), guarding local edits unless `--force` is passed.
-
-
-* **Publishing workflows:** Supports `--dry-run` previews and two transport paths (`http-put` with optional `PUYO_REPO_TOKEN` bearer auth, or `git` add/commit/push).
-
-
+* **Auth & local layout:** Stores XDG credentials (`auth.toml` with `0600` permissions on Unix) via `pdt login`, and reads/writes `<pkg>.oyup` files from `--path` (default `.`, checking `<path>/<pkg>.oyup` and `<path>/oyup/<pkg>.oyup`).
+* **Manifest scaffolding & linting:** Generates `<pkg>.oyup` templates with `pdt new` and checks filename/metadata alignment, `manifest_mode` rules (`fallback`, `override`, `repo_only`), and optional `--strict` embedded manifest requirements.
+* **Index checks & staging:** Checks `pkgindex.txt` via `pdt exists`, and pushes manifests or `remove:<pkg>` items with SHA-256 digests to the user's `req/` slot via `api.php?action=push` (with `--dry-run` JSON preview and `--force-warn`).
+* **Maintainer actions:** Supports `pdt promote` (merging staged batches into `pkg/` and updating `pkgindex.txt` / `merge.txt`) and `pdt clear-removed`.
 
 ### Quick Usage
 
 ```bash
-pdt lint --strict
-pdt new <pkg> --source-repo https://github.com/catcodelabs/<pkg>.git
-pdt pull <pkg>
-pdt push <pkg> --method git --dry-run
+# Contributor
+pdt login --user <user> --token <token>
+pdt --path ../puyo new puyo-devtools --source-repo https://github.com/catcodelabs/puyo-devtools.git
+pdt --path ../puyo lint --strict
+pdt exists puyo
+pdt --path ../puyo push puyo-devtools --dry-run
+
+# Maintainer
+pdt promote --user <user> --pushed-repo puyo-repo --batch <batch_id>
+
+# Administrator
+pdt clear-removed
 ```
 
 ### Layout & Integration Notes
 
-* **Workspace sharing:** Keep `OyupManifest` and `PuyoManifest` in a shared crate with `puyo` so linting and resolution stay locked to the same schema.
+* **Remote endpoint:** Defaults to `https://voxy.lancat.de/puyo-repo` (override with `--remote`), using bearer auth plus `X-Pdt-User` against `api.php` rather than static file uploads.
+* **Manifest sync:** Keep `OyupManifest` and `PuyoManifest` rules aligned with `puyo` so linted `.oyup` files resolve cleanly during builds.
 
+## License
 
-* **Remote hosting:** Pair `http-put` with an authenticated upload/index handler (or stick to `git` commits/PRs) if the backing server at `voxy.lancat.de/puyo-repo` is static.
+`puyo-devtools` is part of [CatCodeLabs](https://github.com/catcodelabs), and is therefore licensed under the GNU General Public License v3.0. See `LICENSE` for more information.
