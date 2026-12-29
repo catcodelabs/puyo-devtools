@@ -1,0 +1,11 @@
+[package]
+name = "pdt"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+pdt-core = { path = "../pdt-core" }
+reqwest = { version = "0.12", features = ["blocking", "json"] }
+serde_json = "1"
